@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shiva AI</title>
+<meta name="description" content="Shiva AI: a fast, friendly AI assistant.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<style>
+:root{--bg:#fff;--side:#f4f4f2;--text:#1c1c1a;--muted:#6b6b66;--accent:#4f46e5;--border:#e5e5e0;--bot:#f4f4f2;--code:#ececE8}
+@media(prefers-color-scheme:dark){:root{--bg:#1a1a18;--side:#121211;--text:#ecece8;--muted:#9a9a94;--accent:#818cf8;--border:#33332f;--bot:#262624;--code:#0e0e0d}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex}
+aside{width:260px;background:var(--side);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:12px;gap:8px}
+.brand{font-weight:700;font-size:18px;padding:6px 8px}
+button{font:inherit;cursor:pointer}
+#new{padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text)}
+#list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.item{display:flex;align-items:center;border-radius:8px;padding:8px 10px;cursor:pointer;color:var(--text)}
+.item.on,.item:hover{background:var(--border)}
+.item span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.item b{color:var(--muted);font-weight:400;padding:0 4px}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+.top{display:none;padding:10px 14px;border-bottom:1px solid var(--border);align-items:center;gap:10px}
+.top button{background:none;border:0;color:var(--text);font-size:20px}
+#msgs{flex:1;overflow-y:auto;padding:24px 16px}
+.row{max-width:760px;margin:0 auto 18px;display:flex}
+.row.user{justify-content:flex-end}
+.bub{padding:10px 14px;border-radius:16px;line-height:1.6;overflow-wrap:anywhere;max-width:100%}
+.user .bub{background:var(--accent);color:#fff;white-space:pre-wrap;max-width:80%}
+.bot .bub{padding-left:0;width:100%}
+.bub p{margin:0 0 .8em}.bub p:last-child{margin:0}
+.bub pre{background:var(--code);padding:12px;border-radius:10px;overflow-x:auto}
+.bub code{background:var(--code);padding:1px 5px;border-radius:5px;font-size:.9em}.bub pre code{padding:0;background:none}
+.hero{max-width:760px;margin:12vh auto 0;text-align:center}
+.hero h1{font-size:34px;margin:0 0 6px}.hero p{color:var(--muted);margin:0 0 22px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.chips button{border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:999px;padding:8px 14px}
+.comp{max-width:760px;width:100%;margin:0 auto;padding:0 16px 14px}
+.box{display:flex;gap:8px;align-items:flex-end;border:1px solid var(--border);border-radius:18px;padding:8px 8px 8px 14px;background:var(--bg)}
+textarea{flex:1;border:0;outline:0;resize:none;background:none;color:var(--text);font:inherit;font-size:16px;max-height:200px;padding:6px 0}
+#go{width:36px;height:36px;border:0;border-radius:50%;background:var(--accent);color:#fff;font-size:18px}
+#go:disabled{opacity:.4}
+.note{text-align:center;color:var(--muted);font-size:12px;margin-top:8px}
+@media(max-width:760px){aside{position:fixed;inset:0 auto 0 0;z-index:5;transform:translateX(-100%);transition:.2s}aside.open{transform:none}.top{display:flex}}
+</style></head><body>
+<aside id="side">
+  <div class="brand">Shiva AI</div>
+  <button id="new">+ New chat</button>
+  <div id="list"></div>
+</aside>
+<main>
+  <div class="top"><button id="menu">☰</button><b>Shiva AI</b></div>
+  <div id="msgs"></div>
+  <div class="comp">
+    <div class="box"><textarea id="ta" rows="1" placeholder="Message Shiva AI…"></textarea><button id="go" title="Send">↑</button></div>
+    <div class="note">Shiva AI can make mistakes. Check important info.</div>
+  </div>
+</main>
+<script>
+const API = "";  // set to your backend URL only if this page is hosted elsewhere
+const KEY = "shiva_chats", $ = id => document.getElementById(id);
+let chats = []; try { chats = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) {}
+let cur = null, busy = false;
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(chats)); } catch (e) {} };
+const md = t => DOMPurify.sanitize(marked.parse(t));
+
+function renderList() {
+  $("list").innerHTML = "";
+  chats.forEach(c => {
+    const d = document.createElement("div");
+    d.className = "item" + (cur && cur.id === c.id ? " on" : "");
+    d.innerHTML = "<span></span><b title='Delete'>✕</b>";
+    d.firstChild.textContent = c.title;
+    d.onclick = () => { cur = c; $("side").classList.remove("open"); render(); };
+    d.lastChild.onclick = e => { e.stopPropagation(); chats = chats.filter(x => x !== c); if (cur === c) cur = null; save(); render(); };
+    $("list").appendChild(d);
+  });
+}
+function bubble(role, text) {
+  const r = document.createElement("div"); r.className = "row " + (role === "user" ? "user" : "bot");
+  const b = document.createElement("div"); b.className = "bub";
+  if (role === "user") b.textContent = text; else b.innerHTML = md(text || "…");
+  r.appendChild(b); $("msgs").appendChild(r); return b;
+}
+function render() {
+  renderList(); $("msgs").innerHTML = "";
+  if (!cur || !cur.messages.length) {
+    $("msgs").innerHTML = "<div class='hero'><h1>Shiva AI</h1><p>How can I help you today?</p><div class='chips'></div></div>";
+    ["Explain APIs simply", "Help me debug my code", "Plan my study week"].forEach(s => {
+      const b = document.createElement("button"); b.textContent = s; b.onclick = () => { $("ta").value = s; send(); };
+      $("msgs").querySelector(".chips").appendChild(b);
+    });
+    return;
+  }
+  cur.messages.forEach(m => bubble(m.role, m.content));
+  $("msgs").scrollTop = $("msgs").scrollHeight;
+}
+async function send() {
+  const t = $("ta").value.trim(); if (!t || busy) return;
+  if (!cur) { cur = { id: Date.now(), title: t.slice(0, 40), messages: [] }; chats.unshift(cur); }
+  if (!cur.messages.length) $("msgs").innerHTML = "";
+  $("ta").value = ""; $("ta").style.height = "auto"; busy = true; $("go").disabled = true;
+  cur.messages.push({ role: "user", content: t }); bubble("user", t);
+  const b = bubble("bot", ""); let acc = "";
+  renderList(); save();
+  try {
+    const r = await fetch(API + "/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: cur.messages }) });
+    if (!r.ok || !r.body) throw new Error("Server error " + r.status);
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      acc += dec.decode(value, { stream: true }); b.innerHTML = md(acc);
+      $("msgs").scrollTop = $("msgs").scrollHeight;
+    }
+    cur.messages.push({ role: "assistant", content: acc });
+  } catch (e) {
+    b.innerHTML = md("*Couldn’t reach the server. Please try again.*"); cur.messages.pop();
+  }
+  save(); busy = false; $("go").disabled = false; $("ta").focus();
+}
+$("go").onclick = send;
+$("ta").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+$("ta").addEventListener("input", e => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; });
+$("new").onclick = () => { cur = null; $("side").classList.remove("open"); render(); };
+$("menu").onclick = () => $("side").classList.toggle("open");
+render();
+</script></body></html>
