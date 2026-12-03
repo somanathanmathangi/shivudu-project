@@ -9,7 +9,10 @@ import anthropic
 load_dotenv()
 client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY
 MODEL = os.getenv("MODEL", "claude-sonnet-5-5")
-SYSTEM = "You are Shiva AI, a friendly, helpful assistant. Be clear and concise. Use markdown for code and lists."
+SYSTEM = ("You are Shiva AI, a friendly, helpful assistant. Be conversational and interactive: keep answers clear and concise, "
+          "and ask a short follow-up question when it helps. Use markdown for code and lists. "
+          "When the user would benefit from choosing between approaches, end your reply with one final line in exactly this format: "
+          "[[options: First option | Second option]] (2-4 short options). Use it only when a real choice helps, not in every reply.")
 
 app = FastAPI(title="Shiva AI")
 
@@ -31,6 +34,14 @@ def chat(req: Req):
         except Exception:
             yield "\n\n*Sorry, something went wrong. Please try again.*"
     return StreamingResponse(gen(), media_type="text/plain")
+
+@app.get("/api/status")
+def status():
+    try:
+        client.messages.create(model=MODEL, max_tokens=5, messages=[{"role": "user", "content": "hi"}])
+        return {"connected": True, "model": MODEL}
+    except Exception as e:
+        return {"connected": False, "error": type(e).__name__}
 
 @app.get("/health")
 def health():
