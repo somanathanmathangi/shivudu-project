@@ -40,6 +40,7 @@ main{flex:1;display:flex;flex-direction:column;min-width:0}
 textarea{flex:1;border:0;outline:0;resize:none;background:none;color:var(--text);font:inherit;font-size:16px;max-height:200px;padding:6px 0}
 #go{width:36px;height:36px;border:0;border-radius:50%;background:var(--accent);color:#fff;font-size:18px}
 #go:disabled{opacity:.4}
+.opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.opts button{border:1px solid var(--accent);color:var(--accent);background:none;border-radius:12px;padding:8px 14px}
 .note{text-align:center;color:var(--muted);font-size:12px;margin-top:8px}
 @media(max-width:760px){aside{position:fixed;inset:0 auto 0 0;z-index:5;transform:translateX(-100%);transition:.2s}aside.open{transform:none}.top{display:flex}}
 </style></head><body>
@@ -63,6 +64,16 @@ let chats = []; try { chats = JSON.parse(localStorage.getItem(KEY) || "[]"); } c
 let cur = null, busy = false;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(chats)); } catch (e) {} };
 const md = t => DOMPurify.sanitize(marked.parse(t));
+const clean = t => t.replace(/\[\[options:[\s\S]*$/, "").trimEnd();
+function addOpts(b, text) {
+  const m = text.match(/\[\[options:([^\]]*)\]\]/); if (!m) return;
+  const d = document.createElement("div"); d.className = "opts";
+  m[1].split("|").map(x => x.trim()).filter(Boolean).slice(0, 4).forEach(o => {
+    const k = document.createElement("button"); k.textContent = o;
+    k.onclick = () => { $("ta").value = o; send(); }; d.appendChild(k);
+  });
+  b.appendChild(d);
+}
 
 function renderList() {
   $("list").innerHTML = "";
@@ -79,7 +90,7 @@ function renderList() {
 function bubble(role, text) {
   const r = document.createElement("div"); r.className = "row " + (role === "user" ? "user" : "bot");
   const b = document.createElement("div"); b.className = "bub";
-  if (role === "user") b.textContent = text; else b.innerHTML = md(text || "…");
+  if (role === "user") b.textContent = text; else b.innerHTML = md(clean(text) || "…");
   r.appendChild(b); $("msgs").appendChild(r); return b;
 }
 function render() {
@@ -92,13 +103,14 @@ function render() {
     });
     return;
   }
-  cur.messages.forEach(m => bubble(m.role, m.content));
+  cur.messages.forEach((m, i) => { const b = bubble(m.role, m.content); if (m.role === "assistant" && i === cur.messages.length - 1) addOpts(b, m.content); });
   $("msgs").scrollTop = $("msgs").scrollHeight;
 }
 async function send() {
   const t = $("ta").value.trim(); if (!t || busy) return;
   if (!cur) { cur = { id: Date.now(), title: t.slice(0, 40), messages: [] }; chats.unshift(cur); }
   if (!cur.messages.length) $("msgs").innerHTML = "";
+  document.querySelectorAll(".opts").forEach(e => e.remove());
   $("ta").value = ""; $("ta").style.height = "auto"; busy = true; $("go").disabled = true;
   cur.messages.push({ role: "user", content: t }); bubble("user", t);
   const b = bubble("bot", ""); let acc = "";
@@ -109,10 +121,10 @@ async function send() {
     const rd = r.body.getReader(), dec = new TextDecoder();
     for (;;) {
       const { done, value } = await rd.read(); if (done) break;
-      acc += dec.decode(value, { stream: true }); b.innerHTML = md(acc);
+      acc += dec.decode(value, { stream: true }); b.innerHTML = md(clean(acc) || "…");
       $("msgs").scrollTop = $("msgs").scrollHeight;
     }
-    cur.messages.push({ role: "assistant", content: acc });
+    cur.messages.push({ role: "assistant", content: acc }); addOpts(b, acc);
   } catch (e) {
     b.innerHTML = md("*Couldn’t reach the server. Please try again.*"); cur.messages.pop();
   }
